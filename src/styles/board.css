@@ -150,3 +150,20 @@ hr.rule { border: 0; border-top: 1px solid var(--line); margin: 0; }
 .lead.w { color: var(--cyan); text-shadow: 0 0 8px rgba(62, 242, 230, .7); }
 .lead.b { color: var(--magenta); text-shadow: 0 0 8px rgba(255, 61, 184, .7); }
 @media (max-width: 480px) { .cap { width: 18px; height: 22px; } .cap + .cap { margin-left: -9px; } .lead { font-size: 14px; } }
+
+/* Moves slide from square to square. The destination square lifts above its neighbours while the piece travels. */
+.sq.moving { z-index: 6; }
+.pc.slide { animation: slide .16s cubic-bezier(.2, .7, .3, 1); }
+@keyframes slide { from { transform: translate(calc(var(--dx) * 100cqw), calc(var(--dy) * 100cqh)); } }
+@media (prefers-reduced-motion: reduce) { .pc.slide { animation: none; } }
+
+/* Right-click arrows and circles. Shift = cyan, Ctrl/Alt = magenta. */
+.marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 8; }
+.marks circle { fill: none; stroke-width: .07; opacity: .9; }
+.marks .arrow path { fill: none; stroke-width: .17; stroke-linejoin: round; opacity: .82; }
+.marks .arrow polygon { opacity: .82; stroke: none; }
+.marks .amber { stroke: var(--amber); fill: var(--amber); }
+.marks .cyan { stroke: var(--cyan); fill: var(--cyan); }
+.marks .magenta { stroke: var(--magenta); fill: var(--magenta); }
+.marks circle.amber, .marks circle.cyan, .marks circle.magenta { fill: none; }
+.marks .arrow.amber path, .marks .arrow.cyan path, .marks .arrow.magenta path { fill: none; }

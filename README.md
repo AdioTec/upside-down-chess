@@ -22,7 +22,9 @@ npx vitest run               # rules engine tests (includes standard-chess perft
 ```
 
 ## Database
-Run `supabase/migrations/0001_online_games.sql` once in the Supabase SQL Editor. It is safe to re-run.
+Run each file in `supabase/migrations/` once, in order, in the Supabase SQL Editor. They are safe to re-run.
+- `0001_online_games.sql`: games, players, clocks
+- `0002_feedback.sql`: the "Report a bug" inbox (read it in Table Editor → feedback)
 
 ## Roadmap
 1. ✅ Play a friend by link, live, 30-minute clocks, guests welcome

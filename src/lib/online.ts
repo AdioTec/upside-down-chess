@@ -141,3 +141,18 @@ export function useLiveGame(id: string) {
 
   return { row, setRow: accept, error, loading, online, refresh }
 }
+
+/** Bug reports land in the `feedback` table (readable only from the Supabase dashboard). */
+export async function sendFeedback(message: string, contact: string) {
+  const g = me()
+  try {
+    await rpc<null>('submit_feedback', {
+      p_message: message, p_contact: contact, p_page: location.href.slice(0, 500),
+      p_user_agent: navigator.userAgent.slice(0, 400), p_player: g.id,
+    })
+  } catch (e) {
+    const m = (e as Error).message
+    if (/too many/.test(m)) throw e
+    throw new Error("Couldn't send that right now. Please try again in a minute.")
+  }
+}

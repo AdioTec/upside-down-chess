@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import Shell from '../components/Shell'
 import Board from '../components/Board'
 import Clock from '../components/Clock'
@@ -8,12 +8,17 @@ import { Captures, PlayerBar } from '../components/GamePanel'
 import { Game, REASON_TEXT, VARIANTS, homeView, material, type Color, type EndReason, type Result } from '../engine'
 import { useGameSounds } from '../lib/useGameSounds'
 import { sfx } from '../lib/sound'
-
-const INITIAL = 30 * 60 * 1000
+import { useReview } from '../lib/useReview'
+import HowToPlay, { hasSeenHowTo } from '../components/HowToPlay'
+import { TIME_CONTROLS, timeLabel } from '../lib/timeControls'
 
 export default function LocalGame() {
   const { variant = 'upside-down' } = useParams()
   const v = VARIANTS[variant] ?? VARIANTS['upside-down']
+  const [params] = useSearchParams()
+  const minutes = TIME_CONTROLS.includes(Number(params.get('min'))) ? Number(params.get('min')) : 10
+  const INITIAL = minutes * 60 * 1000
+  const [howto, setHowto] = useState(() => v.id === 'upside-down' && !hasSeenHowTo())
   const [moves, setMoves] = useState<string[]>([])
   const [clocks, setClocks] = useState({ w: INITIAL, b: INITIAL })
   const [turnStart, setTurnStart] = useState<number | null>(null)
@@ -21,7 +26,8 @@ export default function LocalGame() {
   const [bottom, setBottom] = useState<Color>('w')
   const [over, setOver] = useState<{ result: Result; reason: EndReason } | null>(null)
   const game = useMemo(() => new Game(v, moves), [v, moves])
-  const mat = useMemo(() => material(game), [game])
+  const review = useReview(game)
+  const mat = useMemo(() => material(review.view), [review.view])
   useGameSounds(game)
 
   const end = over ?? game.end()
@@ -51,15 +57,16 @@ export default function LocalGame() {
       <div className="stage">
         <div className="board-col">
           {bar(bottom === 'w' ? 'b' : 'w')}
-          <Board game={game} orientation={homeView(v, bottom)} canMove={end ? null : game.turn} onMove={onMove} />
+          <Board game={review.view} orientation={homeView(v, bottom)} canMove={end || !review.live ? null : game.turn} onMove={onMove} />
           {bar(bottom)}
         </div>
         <aside className="panel">
           <div className="panel-head">
             <h2>{v.name} · Pass & play</h2>
+            <span className="tag">{timeLabel(minutes)}</span>
           </div>
           {end && <ResultBanner result={end.result} reason={end.reason} />}
-          <MoveList game={game} />
+          <MoveList game={game} at={review.at} onGo={review.go} />
           <div className="row">
             <button className="btn ghost-btn" onClick={() => setBottom(bottom === 'w' ? 'b' : 'w')}>Flip board</button>
             <button className="btn ghost-btn" disabled={!moves.length} onClick={() => { setMoves(moves.slice(0, -1)); setOver(null) }}>Take back</button>
@@ -68,6 +75,7 @@ export default function LocalGame() {
           <Link className="sub" to="/">← Back home</Link>
         </aside>
       </div>
+      {howto && <HowToPlay onClose={() => setHowto(false)} />}
     </Shell>
   )
 }

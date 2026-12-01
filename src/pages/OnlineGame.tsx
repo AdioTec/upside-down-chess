@@ -11,6 +11,9 @@ import { claimTimeout, gameAction, joinGame, measureServerOffset, sendMove, useL
 import { getGuest, setGuestName } from '../lib/identity'
 import { useGameSounds } from '../lib/useGameSounds'
 import { sfx } from '../lib/sound'
+import { useReview } from '../lib/useReview'
+import HowToPlay, { hasSeenHowTo } from '../components/HowToPlay'
+import { timeLabel } from '../lib/timeControls'
 
 export default function OnlineGame() {
   const { id = '' } = useParams()
@@ -39,7 +42,9 @@ export default function OnlineGame() {
     try { return new Game(variant, moves) } catch { return new Game(variant, row?.moves ?? []) }
   }, [variant, moves, row])
   useGameSounds(game)
-  const mat = useMemo(() => material(game), [game])
+  const review = useReview(game)
+  const mat = useMemo(() => material(review.view), [review.view])
+  const [howto, setHowto] = useState(() => !hasSeenHowTo())
 
   // Sounds and tab title for game state changes.
   const prevStatus = useRef(row?.status)
@@ -125,13 +130,13 @@ export default function OnlineGame() {
       <div className="stage">
         <div className="board-col">
           {bar(topColor)}
-          <Board game={game} orientation={orientation} canMove={active && seat && !pending ? seat : null} onMove={onMove} />
+          <Board game={review.view} orientation={orientation} canMove={active && seat && !pending && review.live ? seat : null} onMove={onMove} />
           {bar(bottom)}
         </div>
         <aside className="panel">
           <div className="panel-head">
             <h2>{variant.name}</h2>
-            <span className="tag">30 min{seat ? '' : ' · spectating'}</span>
+            <span className="tag">{timeLabel(row.initial_ms / 60000)}{seat ? '' : ' · spectating'}</span>
           </div>
           {active && !seat && <p className="sub">You're watching this game live.</p>}
           {active && seat && row.moves.length < 2 && (
@@ -147,7 +152,7 @@ export default function OnlineGame() {
               </div>
             </div>
           )}
-          <MoveList game={game} />
+          <MoveList game={game} at={review.at} onGo={review.go} />
           {active && seat && (
             <div className="row">
               {row.moves.length < 2 ? (
@@ -182,6 +187,7 @@ export default function OnlineGame() {
           {toast && <div className="toast">{toast}</div>}
         </aside>
       </div>
+      {howto && variant.id === 'upside-down' && <HowToPlay onClose={() => setHowto(false)} />}
     </Shell>
   )
 }
@@ -202,7 +208,8 @@ function WaitingRoom({ id, seat, game, onCancel }: { id: string; seat: Color; ga
     try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 2000) } catch { /* ignore */ }
   }
   const share = async () => {
-    try { await navigator.share({ title: 'Upside Down Chess', text: 'Play me in Upside Down Chess!', url: link }) } catch { /* cancelled */ }
+    const me = getGuest().name || 'A friend'
+    try { await navigator.share({ title: 'Upside Down Chess', text: `${me} challenges you to Upside Down Chess!`, url: link }) } catch { /* cancelled */ }
   }
   return (
     <Shell>
@@ -227,7 +234,7 @@ function WaitingRoom({ id, seat, game, onCancel }: { id: string; seat: Color; ga
   )
 }
 
-function JoinCard({ row, onJoin }: { row: { white_name: string | null; black_name: string | null; white_id: string | null; variant: string }; onJoin: (name: string) => Promise<void> }) {
+function JoinCard({ row, onJoin }: { row: { white_name: string | null; black_name: string | null; white_id: string | null; variant: string; initial_ms: number }; onJoin: (name: string) => Promise<void> }) {
   const [name, setName] = useState(getGuest().name)
   const [busy, setBusy] = useState(false)
   const host = row.white_name || row.black_name || 'A friend'
@@ -237,7 +244,7 @@ function JoinCard({ row, onJoin }: { row: { white_name: string | null; black_nam
       <div className="panel center join">
         <p className="kicker">You've been challenged</p>
         <h2>{host} wants to play {VARIANTS[row.variant]?.name ?? 'Upside Down'} Chess</h2>
-        <p className="sub">30 minutes each · You play <b>{youPlay}</b></p>
+        <p className="sub">{timeLabel(row.initial_ms / 60000)} each · You play <b>{youPlay}</b></p>
         <label className="field">
           <span>Your name</span>
           <input value={name} maxLength={24} placeholder="Guest" onChange={(e) => setName(e.target.value)} autoFocus />
