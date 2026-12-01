@@ -109,3 +109,21 @@ describe('material and orientation', () => {
     expect(homeView(UPSIDE_DOWN, 'b')).toBe('w')
   })
 })
+
+describe('premoves and PGN', () => {
+  it('premove targets ignore blockers', async () => {
+    const { premoveTargets } = await import('./premove')
+    const p = parseFen(STANDARD.startFen)
+    // Rook a1 is boxed in but can still premove along its file and rank.
+    expect(premoveTargets(p.board, STANDARD, 0).length).toBe(14)
+    // e2 pawn: e3, e4, d3, f3
+    expect(premoveTargets(p.board, STANDARD, 12).sort((a, b) => a - b)).toEqual([19, 20, 21, 28])
+  })
+  it('writes PGN', async () => {
+    const { toPgn } = await import('./pgn')
+    const pgn = toPgn(new Game(STANDARD, ['e2e4', 'e7e5', 'g1f3']), { white: 'A', black: 'B', result: null, date: new Date(2026, 11, 1) })
+    expect(pgn).toContain('[Date "2026.12.01"]')
+    expect(pgn.trim().endsWith('1. e4 e5 2. Nf3 *')).toBe(true)
+    expect(toPgn(new Game(UPSIDE_DOWN, ['b8c6']), { white: 'A', black: 'B' })).toContain('[FEN "' + UPSIDE_DOWN.startFen + '"]')
+  })
+})

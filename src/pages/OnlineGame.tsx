@@ -6,13 +6,19 @@ import Clock from '../components/Clock'
 import MoveList from '../components/MoveList'
 import { Captures, PlayerBar } from '../components/GamePanel'
 import { ResultBanner } from './LocalGame'
-import { Game, VARIANTS, homeView, material, type Color } from '../engine'
+import { Game, VARIANTS, homeView, material, toPgn, type Color } from '../engine'
 import { claimTimeout, gameAction, joinGame, measureServerOffset, sendMove, useLiveGame, type GameAction } from '../lib/online'
 import { getGuest, setGuestName } from '../lib/identity'
 import { useGameSounds } from '../lib/useGameSounds'
 import { sfx } from '../lib/sound'
 import { useReview } from '../lib/useReview'
-import { HintsButton, useMoveHints } from '../lib/prefs'
+import { useSettings } from '../lib/settings'
+import { useConfirmMove } from '../lib/useConfirmMove'
+import HintsButton from '../components/HintsButton'
+import ConfirmBar from '../components/ConfirmBar'
+import GameOver from '../components/GameOver'
+import PgnButtons from '../components/PgnButtons'
+import QrCode from '../components/QrCode'
 import HowToPlay, { hasSeenHowTo } from '../components/HowToPlay'
 import { timeLabel } from '../lib/timeControls'
 
@@ -44,7 +50,14 @@ export default function OnlineGame() {
   }, [variant, moves, row])
   useGameSounds(game)
   const review = useReview(game)
-  const { hints, toggleHints } = useMoveHints()
+  const settings = useSettings()
+  const sendRef = useRef<(uci: string) => void>(() => {})
+  const cm = useConfirmMove(game, settings.confirm, (uci) => sendRef.current(uci))
+  // Game-over card: confetti only if the game ended while you were watching it.
+  const [hideOver, setHideOver] = useState(false)
+  const sawLive = useRef(false)
+  useEffect(() => { if (row && row.status !== 'finished') { sawLive.current = true; setHideOver(false) } }, [row?.status, row])
+  useEffect(() => { sawLive.current = false; setHideOver(false) }, [id])
   const mat = useMemo(() => material(review.view), [review.view])
   const [howto, setHowto] = useState(() => !hasSeenHowTo())
 
@@ -97,7 +110,8 @@ export default function OnlineGame() {
   const runningSince = clocksRun ? Date.parse(row.turn_started_at!) : null
 
   const onMove = (uci: string) => {
-    if (!active || !seat || pending) return
+    // A pending move only blocks if the server hasn't caught up with it yet (premoves fire right as it does).
+    if (!active || !seat || (pending && row.moves.length <= pendingPly.current)) return
     const ply = row.moves.length
     const next = new Game(variant, [...row.moves, uci])
     const end = next.end()
@@ -107,6 +121,7 @@ export default function OnlineGame() {
       .then((r) => { setRow(r); if (r.moves.length === ply) setPending(null) })
       .catch((e) => { setPending(null); flash((e as Error).message); void refresh() })
   }
+  sendRef.current = onMove
 
   const onFlag = () => { setTimeout(() => { claimTimeout(id).then(setRow).catch(() => void refresh()) }, 250) }
 
@@ -118,7 +133,7 @@ export default function OnlineGame() {
       <PlayerBar name={nameOf(c) + (c === seat ? ' (you)' : '')} color={c} active={active && turn === c}
         status={<span className={`presence ${isOnline ? 'on' : ''}`} title={isOnline ? 'Online' : 'Offline'} />}
         clock={<Clock ms={c === 'w' ? row.white_ms : row.black_ms} runningSince={runningSince !== null && turn === c ? runningSince : null}
-          now={now} onFlag={onFlag} />}
+          now={now} onFlag={onFlag} mine={c === seat} />}
         captures={<Captures pieces={mat.captured[c]} color={c} lead={mat.lead[c]} />} />
     )
   }
@@ -126,19 +141,41 @@ export default function OnlineGame() {
   const opp: Color | null = seat ? (seat === 'w' ? 'b' : 'w') : null
   const end = row.status === 'finished' && row.end_reason
     ? { result: row.result, reason: row.end_reason } : null
+  const tcText = timeLabel(row.initial_ms / 60000, row.increment_ms / 1000)
+  const pgn = toPgn(game, { white: nameOf('w'), black: nameOf('b'), result: end?.result ?? null,
+    timeControl: `${row.initial_ms / 1000}+${row.increment_ms / 1000}`, date: new Date(row.updated_at), site: location.href })
+  const rematchBtn = seat && row.white_id && row.black_id && (
+    <button className="btn primary" disabled={row.rematch_offer === seat} onClick={() => act('rematch')}>
+      {row.rematch_offer === seat ? 'Rematch sent…' : row.rematch_offer === opp ? 'Accept rematch' : 'Rematch'}
+    </button>
+  )
 
   return (
     <Shell>
       <div className="stage">
         <div className="board-col">
           {bar(topColor)}
-          <Board game={review.view} orientation={orientation} canMove={active && seat && !pending && review.live ? seat : null} onMove={onMove} hints={hints} />
-          {bar(bottom)}
+          <div className="board-wrap">
+            <Board game={cm.preview ?? review.view} orientation={orientation}
+              canMove={active && seat && review.live && !cm.proposed ? seat : null}
+              onMove={cm.onMove} hints={settings.hints} premoves={settings.premoves} />
+            {end && !hideOver && review.live && (
+              <GameOver result={end.result} reason={end.reason} you={seat} onClose={() => setHideOver(true)} celebrate={sawLive.current}>
+                {rematchBtn}
+                <Link className="btn ghost-btn" to="/">New game</Link>
+                <PgnButtons pgn={pgn} name={`upside-down-chess-${id}`} />
+              </GameOver>
+            )}
+          </div>
+          <div className="bar-wrap">
+            {bar(bottom)}
+            {cm.proposed && <ConfirmBar san={cm.san} onConfirm={cm.confirm} onCancel={cm.cancel} />}
+          </div>
         </div>
         <aside className="panel">
           <div className="panel-head">
             <h2>{variant.name}</h2>
-            <span className="tag">{timeLabel(row.initial_ms / 60000)}{seat ? '' : ' · spectating'}</span>
+            <span className="tag">{tcText}{seat ? '' : ' · spectating'}</span>
           </div>
           {active && !seat && <p className="sub">You're watching this game live.</p>}
           {active && seat && row.moves.length < 2 && (
@@ -176,17 +213,16 @@ export default function OnlineGame() {
           )}
           {!active && seat && row.white_id && row.black_id && (
             <div className="row">
-              <button className="btn primary" disabled={row.rematch_offer === seat} onClick={() => act('rematch')}>
-                {row.rematch_offer === seat ? 'Rematch sent…' : row.rematch_offer === opp ? 'Accept rematch' : 'Rematch'}
-              </button>
+              {rematchBtn}
               <Link className="btn ghost-btn" to="/">New game</Link>
             </div>
           )}
           <div className="row">
             <button className="btn ghost-btn small" onClick={() => setFlipped(!flipped)}>Flip board</button>
             <ShareButton label="Copy game link" />
-            <HintsButton on={hints} onToggle={toggleHints} />
+            <HintsButton />
           </div>
+          <div className="row"><PgnButtons pgn={pgn} name={`upside-down-chess-${id}`} /></div>
           {toast && <div className="toast">{toast}</div>}
         </aside>
       </div>
@@ -224,6 +260,10 @@ function WaitingRoom({ id, seat, game, onCancel }: { id: string; seat: Color; ga
           <h2>Send this link to your friend</h2>
           <p className="sub">The game starts the moment they open it. You play <b>{seat === 'w' ? 'White' : 'Black'}</b>.</p>
           <div className="linkbox"><code>{link}</code></div>
+          <div className="qr-row">
+            <QrCode text={link} />
+            <p className="sub">Friend sitting next to you? They can scan this with their phone camera.</p>
+          </div>
           <div className="row">
             <button className="btn primary" onClick={copy}>{copied ? 'Copied!' : 'Copy link'}</button>
             {'share' in navigator && <button className="btn" onClick={share}>Share…</button>}
@@ -237,7 +277,7 @@ function WaitingRoom({ id, seat, game, onCancel }: { id: string; seat: Color; ga
   )
 }
 
-function JoinCard({ row, onJoin }: { row: { white_name: string | null; black_name: string | null; white_id: string | null; variant: string; initial_ms: number }; onJoin: (name: string) => Promise<void> }) {
+function JoinCard({ row, onJoin }: { row: { white_name: string | null; black_name: string | null; white_id: string | null; variant: string; initial_ms: number; increment_ms: number }; onJoin: (name: string) => Promise<void> }) {
   const [name, setName] = useState(getGuest().name)
   const [busy, setBusy] = useState(false)
   const host = row.white_name || row.black_name || 'A friend'
@@ -247,7 +287,7 @@ function JoinCard({ row, onJoin }: { row: { white_name: string | null; black_nam
       <div className="panel center join">
         <p className="kicker">You've been challenged</p>
         <h2>{host} wants to play {VARIANTS[row.variant]?.name ?? 'Upside Down'} Chess</h2>
-        <p className="sub">{timeLabel(row.initial_ms / 60000)} each · You play <b>{youPlay}</b></p>
+        <p className="sub">{timeLabel(row.initial_ms / 60000, row.increment_ms / 1000)}{row.increment_ms ? '' : ' each'} · You play <b>{youPlay}</b></p>
         <label className="field">
           <span>Your name</span>
           <input value={name} maxLength={24} placeholder="Guest" onChange={(e) => setName(e.target.value)} autoFocus />

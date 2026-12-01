@@ -46,11 +46,20 @@ async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
 
 const me = () => getGuest()
 
-export async function createGame(opts: { name: string; color: 'w' | 'b' | 'random'; variant: string; initialMs: number }) {
+export async function createGame(opts: { name: string; color: 'w' | 'b' | 'random'; variant: string; initialMs: number; incrementMs?: number }) {
   const g = me()
-  return rpc<string>('create_game', {
+  const args: Record<string, unknown> = {
     p_player: g.id, p_secret: g.secret, p_name: opts.name || 'Guest', p_color: opts.color, p_variant: opts.variant, p_initial_ms: opts.initialMs,
-  })
+  }
+  if (!opts.incrementMs) return rpc<string>('create_game', args)
+  try {
+    return await rpc<string>('create_game', { ...args, p_increment_ms: opts.incrementMs })
+  } catch (e) {
+    // The increment update (0003_increments.sql) hasn't been applied to the database yet.
+    if (/Could not find the function|schema cache/i.test((e as Error).message))
+      throw new Error('Games with increments are almost ready. Pick a time without "+" for now.')
+    throw e
+  }
 }
 
 export async function fetchGame(id: string): Promise<GameRow | null> {

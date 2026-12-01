@@ -6,18 +6,15 @@ import { onlineEnabled } from '../lib/supabase'
 import { getGuest, setGuestName } from '../lib/identity'
 import { sfx } from '../lib/sound'
 import { store } from '../lib/storage'
-import { TIME_CONTROLS, timeCategory } from '../lib/timeControls'
+import { TIME_CONTROLS, parseTc, tcKey, timeCategory, timeLabel, type TimeControl } from '../lib/timeControls'
 
 export default function Home() {
   const nav = useNavigate()
   const [name, setName] = useState(getGuest().name)
   const [variant, setVariant] = useState<'upside-down' | 'standard'>('upside-down')
   const [color, setColor] = useState<'w' | 'random' | 'b'>('random')
-  const [minutes, setMinutesState] = useState(() => {
-    const m = Number(store.get('udc.minutes'))
-    return TIME_CONTROLS.includes(m) ? m : 10
-  })
-  const setMinutes = (m: number) => { setMinutesState(m); store.set('udc.minutes', String(m)) }
+  const [tc, setTcState] = useState<TimeControl>(() => parseTc(store.get('udc.tc')))
+  const setTc = (t: TimeControl) => { setTcState(t); store.set('udc.tc', tcKey(t)) }
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
@@ -25,7 +22,7 @@ export default function Home() {
     setBusy(true); setErr(null)
     try {
       setGuestName(name)
-      const id = await createGame({ name: name.trim() || 'Guest', color, variant, initialMs: minutes * 60 * 1000 })
+      const id = await createGame({ name: name.trim() || 'Guest', color, variant, initialMs: tc.min * 60 * 1000, incrementMs: tc.inc * 1000 })
       sfx.start()
       nav(`/g/${id}`)
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
@@ -62,11 +59,12 @@ export default function Home() {
             </div>
           </div>
           <div className="field">
-            <span>Time per player · {timeCategory(minutes)}</span>
+            <span>Time · {timeCategory(tc)}{tc.inc ? ` · +${tc.inc}s per move` : ''}</span>
             <div className="seg time">
-              {TIME_CONTROLS.map((m) => (
-                <button key={m} className={minutes === m ? 'on' : ''} onClick={() => setMinutes(m)} aria-label={`${m} minutes`}>
-                  {m}<small> min</small>
+              {TIME_CONTROLS.map((t) => (
+                <button key={tcKey(t)} className={tcKey(tc) === tcKey(t) ? 'on' : ''} onClick={() => setTc(t)}
+                  aria-label={t.inc ? `${t.min} minutes plus ${t.inc} seconds per move` : `${t.min} minutes`}>
+                  {t.inc ? <>{t.min}<small>+{t.inc}</small></> : <>{t.min}<small> min</small></>}
                 </button>
               ))}
             </div>
@@ -82,10 +80,10 @@ export default function Home() {
         <div className="side-stack">
           <section className="panel">
             <h2>Pass & play</h2>
-            <p className="sub">Two players, one device. Great for learning the flipped openings. Uses the {minutes}-minute clock you picked.</p>
+            <p className="sub">Two players, one device. Great for learning the flipped openings. Uses the {timeLabel(tc.min, tc.inc)} clock you picked.</p>
             <div className="row">
-              <Link className="btn" to={`/local/upside-down?min=${minutes}`}>Upside Down</Link>
-              <Link className="btn ghost-btn" to={`/local/standard?min=${minutes}`}>Regular</Link>
+              <Link className="btn" to={`/local/upside-down?tc=${tcKey(tc)}`}>Upside Down</Link>
+              <Link className="btn ghost-btn" to={`/local/standard?tc=${tcKey(tc)}`}>Regular</Link>
             </div>
           </section>
           <section className="panel rules">

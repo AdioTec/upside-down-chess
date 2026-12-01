@@ -3,12 +3,13 @@ import Logo from './Logo'
 import HowToPlay from './HowToPlay'
 import ReportBug from './ReportBug'
 import Modal from './Modal'
+import SettingsPanel from './SettingsPanel'
 import { isMuted, setMuted } from '../lib/sound'
 import { useInstall } from '../lib/install'
 
 export default function Shell({ children }: { children: ReactNode }) {
   const [muted, setM] = useState(isMuted())
-  const [open, setOpen] = useState<null | 'howto' | 'bug' | 'ios'>(null)
+  const [open, setOpen] = useState<null | 'howto' | 'bug' | 'ios' | 'settings'>(null)
   const { mode, install } = useInstall()
   return (
     <div className="wrap">
@@ -20,6 +21,9 @@ export default function Shell({ children }: { children: ReactNode }) {
               ⤓ <span className="long">Get the </span>app
             </button>
           )}
+          <button className="icon-btn" onClick={() => setOpen('settings')} aria-label="Settings" title="Settings">
+            <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 000-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 00-1.7-1L15 3.3h-4l-.4 2.6a7.4 7.4 0 00-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 000 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1l.4 2.6h4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 110-7 3.5 3.5 0 010 7z" transform="translate(-1 0)"/></svg>
+          </button>
           <button className="icon-btn help" onClick={() => setOpen('howto')} aria-label="How to play" title="How to play">?</button>
           <button className="icon-btn" onClick={() => { setMuted(!muted); setM(!muted) }} aria-label={muted ? 'Turn sound on' : 'Turn sound off'}>
             {muted ? '🔇' : '🔊'}
@@ -30,10 +34,13 @@ export default function Shell({ children }: { children: ReactNode }) {
       <footer className="foot">
         <button onClick={() => setOpen('howto')}>How to play</button>
         <span aria-hidden="true">·</span>
+        <button onClick={() => setOpen('settings')}>Settings</button>
+        <span aria-hidden="true">·</span>
         <button onClick={() => setOpen('bug')}>Report a bug</button>
       </footer>
       {open === 'howto' && <HowToPlay onClose={() => setOpen(null)} />}
       {open === 'bug' && <ReportBug onClose={() => setOpen(null)} />}
+      {open === 'settings' && <SettingsPanel onClose={() => setOpen(null)} />}
       {open === 'ios' && (
         <Modal title="Get the app" onClose={() => setOpen(null)}>
           <ol className="steps">

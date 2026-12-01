@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { Color, Game, Move, PieceType, Square } from '../engine'
-import { fileOf, rankOf, toUci } from '../engine'
+import { fileOf, premoveTargets, rankOf, toUci } from '../engine'
 
 const GLYPH: Record<PieceType, string> = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' }
 const VS = '︎' // text presentation, so glyphs never render as emoji
@@ -21,14 +21,16 @@ interface Props {
   orientation: Color
   /** Which color the viewer may move right now (null = no moves allowed). */
   canMove: Color | null
-  onMove: (uci: string) => void
+  onMove: (uci: string, meta?: { premove?: boolean }) => void
   /** Show dots/rings on the squares the selected piece can move to. */
   hints?: boolean
+  /** Let the viewer queue a move while it is the opponent's turn. */
+  premoves?: boolean
 }
 
 interface Drag { from: Square; x: number; y: number; size: number; started: boolean; sx: number; sy: number }
 
-export default function Board({ game, orientation, canMove, onMove, hints = false }: Props) {
+export default function Board({ game, orientation, canMove, onMove, hints = false, premoves = false }: Props) {
   const [selected, setSelected] = useState<Square | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
   const [hover, setHover] = useState<Square | null>(null)
@@ -38,6 +40,7 @@ export default function Board({ game, orientation, canMove, onMove, hints = fals
   const [arrows, setArrows] = useState<Arrow[]>([])
   const [circles, setCircles] = useState<Circle[]>([])
   const [rightFrom, setRightFrom] = useState<{ sq: Square; color: MarkColor } | null>(null)
+  const [premove, setPremove] = useState<{ from: Square; to: Square } | null>(null)
   const boardRef = useRef<HTMLDivElement>(null)
   const prevPly = useRef(game.ply)
   const dropped = useRef<string | null>(null)
@@ -76,7 +79,23 @@ export default function Board({ game, orientation, canMove, onMove, hints = fals
   const colOf = (s: Square) => (orientation === 'w' ? fileOf(s) : 7 - fileOf(s))
   const rowOf = (s: Square) => (orientation === 'w' ? 7 - rankOf(s) : rankOf(s))
 
-  const targets = selected === null ? [] : legal.filter((m) => m.from === selected)
+  // Premove mode: it's the opponent's turn and the viewer may queue a move.
+  const preMode = premoves && canMove !== null && pos.turn !== canMove
+  const preTargets = useMemo(
+    () => (preMode && selected !== null ? premoveTargets(pos.board, game.variant, selected) : []),
+    [preMode, selected, pos, game.variant],
+  )
+  const targets = selected === null || preMode ? [] : legal.filter((m) => m.from === selected)
+
+  // Play the queued premove the moment it's our turn, if it is legal then. Otherwise drop it.
+  useEffect(() => {
+    if (!premove) return
+    if (canMove === null) { setPremove(null); return }
+    if (pos.turn !== canMove) return
+    const ms = legal.filter((m) => m.from === premove.from && m.to === premove.to)
+    setPremove(null)
+    if (ms.length) onMove(toUci(ms.find((m) => m.promotion === 'q') ?? ms[0]), { premove: true })
+  }, [game.ply, canMove, legal]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const squareAt = (clientX: number, clientY: number): Square | null => {
     const el = boardRef.current; if (!el) return null
@@ -104,6 +123,18 @@ export default function Board({ game, orientation, canMove, onMove, hints = fals
     if (e.button === 2) { setRightFrom({ sq: s, color: markColor(e) }); return }
     if (e.button !== 0) return
     if (arrows.length || circles.length) { setArrows([]); setCircles([]) }
+    if (preMode) {
+      if (selected !== null && selected !== s && preTargets.includes(s)) { setPremove({ from: selected, to: s }); setSelected(null); return }
+      const own = pos.board[s]?.c === canMove
+      setPremove(null)
+      if (own) {
+        setSelected(s)
+        const size = boardRef.current!.getBoundingClientRect().width / 8
+        setDrag({ from: s, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, size, started: false })
+        ;(e.target as Element).setPointerCapture?.(e.pointerId)
+      } else setSelected(null)
+      return
+    }
     if (selected !== null && selected !== s && tryMove(selected, s)) return
     if (ownPiece(s)) {
       setSelected(s)
@@ -136,7 +167,10 @@ export default function Board({ game, orientation, canMove, onMove, hints = fals
     }
     if (!drag) return
     const s = squareAt(e.clientX, e.clientY)
-    if (drag.started && s !== null && s !== drag.from) tryMove(drag.from, s, true)
+    if (drag.started && s !== null && s !== drag.from) {
+      if (preMode) { if (premoveTargets(pos.board, game.variant, drag.from).includes(s)) { setPremove({ from: drag.from, to: s }); setSelected(null) } }
+      else tryMove(drag.from, s, true)
+    }
     setDrag(null); setHover(null)
   }
 
@@ -161,6 +195,7 @@ export default function Board({ game, orientation, canMove, onMove, hints = fals
     if (hover === s && hover !== drag?.from) cls.push('hover')
     if (drag?.started && drag.from === s) cls.push('lift')
     if (sliding.has(s)) cls.push('moving')
+    if (premove && (premove.from === s || premove.to === s)) cls.push('pre')
     const ga = 80 + ((s * 37) % 11), gb = 140 + ((s * 53) % 50)
     cells.push(
       <div key={s} className={cls.join(' ')} style={{ ['--ga' as string]: `${ga}deg`, ['--gb' as string]: `${gb}deg` }}>
@@ -168,6 +203,7 @@ export default function Board({ game, orientation, canMove, onMove, hints = fals
         {row === 7 && <span className="coord f">{'abcdefgh'[f]}</span>}
         {p && pieceAt(s, p.c, p.t)}
         {hints && target && (p || target.enPassant ? <span className="ring" /> : <span className="dot" />)}
+        {hints && preTargets.includes(s) && <span className="dot pre" />}
         {burst && burst.sq === s && <span key={burst.key} className="burst" onAnimationEnd={() => setBurst(null)} />}
       </div>,
     )

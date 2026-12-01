@@ -45,5 +45,8 @@ export const sfx = {
   castle: () => { tone(420, 0.06, 'triangle', 0.22); tone(420, 0.06, 'triangle', 0.22, 0.09) },
   start: () => { [392, 523, 659].forEach((f, i) => tone(f, 0.16, 'triangle', 0.18, i * 0.08)) },
   end: () => { [659, 523, 392, 262].forEach((f, i) => tone(f, 0.22, 'triangle', 0.2, i * 0.1)) },
+  tick: () => { tone(1500, 0.03, 'square', 0.06) },
+  lowTime: () => { tone(880, 0.09, 'square', 0.12); tone(880, 0.09, 'square', 0.12, 0.14) },
+  confirm: () => { tone(660, 0.05, 'sine', 0.12) },
   notify: () => { tone(988, 0.1, 'sine', 0.18); tone(1319, 0.14, 'sine', 0.15, 0.1) },
 }
