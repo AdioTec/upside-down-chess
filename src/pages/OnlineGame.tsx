@@ -79,7 +79,7 @@ export default function OnlineGame() {
 
   // Both players asked for a rematch: everyone moves to the new game.
   useEffect(() => { if (row?.rematch_id && seat) nav(`/g/${row.rematch_id}`) }, [row?.rematch_id, seat, nav])
-  useEffect(() => { setConfirmResign(false); setFlipped(false) }, [id])
+  useEffect(() => { setConfirmResign(false); setFlipped(false); setPending(null) }, [id])
 
   const flash = (m: string) => { setToast(m); setTimeout(() => setToast(null), 3500) }
 

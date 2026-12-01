@@ -106,14 +106,20 @@ export function useLiveGame(id: string) {
   const [loading, setLoading] = useState(true)
   const [online, setOnline] = useState<Set<string>>(new Set())
   const channelRef = useRef<RealtimeChannel | null>(null)
+  const idRef = useRef(id)
+  idRef.current = id
 
-  // Only accept rows that are at least as new as what we have.
-  const accept = (next: GameRow) =>
+  // Only accept rows for this game that are at least as new as what we have.
+  // (The page stays mounted when the URL moves to a rematch, so a row from the
+  // previous game must never win over the new one.)
+  const accept = (next: GameRow) => {
+    if (next.id !== idRef.current) return
     setRow((cur) => {
-      if (!cur) return next
+      if (!cur || cur.id !== next.id) return next
       if (next.moves.length !== cur.moves.length) return next.moves.length > cur.moves.length ? next : cur
       return STATUS_RANK[next.status] >= STATUS_RANK[cur.status] ? next : cur
     })
+  }
 
   const refresh = async () => {
     try { const r = await fetchGame(id); if (r) accept(r); else setError('That game link does not exist.') }
@@ -123,6 +129,8 @@ export function useLiveGame(id: string) {
   useEffect(() => {
     if (!supabase) { setError('Online play is not set up yet.'); setLoading(false); return }
     let alive = true
+    // New game id (e.g. a rematch): start clean instead of showing the old game.
+    setRow(null); setError(null); setLoading(true); setOnline(new Set())
     const guest = getGuest()
     fetchGame(id)
       .then((r) => { if (!alive) return; if (r) accept(r); else setError('That game link does not exist.') })
