@@ -9,6 +9,7 @@ import { Game, REASON_TEXT, VARIANTS, homeView, material, type Color, type EndRe
 import { useGameSounds } from '../lib/useGameSounds'
 import { sfx } from '../lib/sound'
 import { useReview } from '../lib/useReview'
+import { HintsButton, useMoveHints } from '../lib/prefs'
 import HowToPlay, { hasSeenHowTo } from '../components/HowToPlay'
 import { TIME_CONTROLS, timeLabel } from '../lib/timeControls'
 
@@ -27,6 +28,7 @@ export default function LocalGame() {
   const [over, setOver] = useState<{ result: Result; reason: EndReason } | null>(null)
   const game = useMemo(() => new Game(v, moves), [v, moves])
   const review = useReview(game)
+  const { hints, toggleHints } = useMoveHints()
   const mat = useMemo(() => material(review.view), [review.view])
   useGameSounds(game)
 
@@ -57,7 +59,7 @@ export default function LocalGame() {
       <div className="stage">
         <div className="board-col">
           {bar(bottom === 'w' ? 'b' : 'w')}
-          <Board game={review.view} orientation={homeView(v, bottom)} canMove={end || !review.live ? null : game.turn} onMove={onMove} />
+          <Board game={review.view} orientation={homeView(v, bottom)} canMove={end || !review.live ? null : game.turn} onMove={onMove} hints={hints} />
           {bar(bottom)}
         </div>
         <aside className="panel">
@@ -72,6 +74,7 @@ export default function LocalGame() {
             <button className="btn ghost-btn" disabled={!moves.length} onClick={() => { setMoves(moves.slice(0, -1)); setOver(null) }}>Take back</button>
             <button className="btn" onClick={reset}>New game</button>
           </div>
+          <div className="row"><HintsButton on={hints} onToggle={toggleHints} /></div>
           <Link className="sub" to="/">← Back home</Link>
         </aside>
       </div>

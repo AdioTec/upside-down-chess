@@ -12,6 +12,7 @@ import { getGuest, setGuestName } from '../lib/identity'
 import { useGameSounds } from '../lib/useGameSounds'
 import { sfx } from '../lib/sound'
 import { useReview } from '../lib/useReview'
+import { HintsButton, useMoveHints } from '../lib/prefs'
 import HowToPlay, { hasSeenHowTo } from '../components/HowToPlay'
 import { timeLabel } from '../lib/timeControls'
 
@@ -43,6 +44,7 @@ export default function OnlineGame() {
   }, [variant, moves, row])
   useGameSounds(game)
   const review = useReview(game)
+  const { hints, toggleHints } = useMoveHints()
   const mat = useMemo(() => material(review.view), [review.view])
   const [howto, setHowto] = useState(() => !hasSeenHowTo())
 
@@ -130,7 +132,7 @@ export default function OnlineGame() {
       <div className="stage">
         <div className="board-col">
           {bar(topColor)}
-          <Board game={review.view} orientation={orientation} canMove={active && seat && !pending && review.live ? seat : null} onMove={onMove} />
+          <Board game={review.view} orientation={orientation} canMove={active && seat && !pending && review.live ? seat : null} onMove={onMove} hints={hints} />
           {bar(bottom)}
         </div>
         <aside className="panel">
@@ -183,6 +185,7 @@ export default function OnlineGame() {
           <div className="row">
             <button className="btn ghost-btn small" onClick={() => setFlipped(!flipped)}>Flip board</button>
             <ShareButton label="Copy game link" />
+            <HintsButton on={hints} onToggle={toggleHints} />
           </div>
           {toast && <div className="toast">{toast}</div>}
         </aside>

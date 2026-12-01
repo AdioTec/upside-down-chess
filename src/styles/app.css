@@ -147,3 +147,4 @@ header.top .row { gap: 10px; }
   .btn.install { padding: 6px 9px; }
   .btn.install .long { display: none; }
 }
+.btn.toggle.on { border-color: var(--cyan); color: var(--cyan); box-shadow: 0 0 10px rgba(62, 242, 230, .35); }

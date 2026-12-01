@@ -22,11 +22,13 @@ interface Props {
   /** Which color the viewer may move right now (null = no moves allowed). */
   canMove: Color | null
   onMove: (uci: string) => void
+  /** Show dots/rings on the squares the selected piece can move to. */
+  hints?: boolean
 }
 
 interface Drag { from: Square; x: number; y: number; size: number; started: boolean; sx: number; sy: number }
 
-export default function Board({ game, orientation, canMove, onMove }: Props) {
+export default function Board({ game, orientation, canMove, onMove, hints = false }: Props) {
   const [selected, setSelected] = useState<Square | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
   const [hover, setHover] = useState<Square | null>(null)
@@ -165,7 +167,7 @@ export default function Board({ game, orientation, canMove, onMove }: Props) {
         {col === 0 && <span className="coord r">{r + 1}</span>}
         {row === 7 && <span className="coord f">{'abcdefgh'[f]}</span>}
         {p && pieceAt(s, p.c, p.t)}
-        {target && (p || target.enPassant ? <span className="ring" /> : <span className="dot" />)}
+        {hints && target && (p || target.enPassant ? <span className="ring" /> : <span className="dot" />)}
         {burst && burst.sq === s && <span key={burst.key} className="burst" onAnimationEnd={() => setBurst(null)} />}
       </div>,
     )
