@@ -4,8 +4,8 @@ import Shell from '../components/Shell'
 import Board from '../components/Board'
 import Clock from '../components/Clock'
 import MoveList from '../components/MoveList'
-import { PlayerBar } from '../components/GamePanel'
-import { Game, REASON_TEXT, VARIANTS, type Color, type EndReason, type Result } from '../engine'
+import { Captures, PlayerBar } from '../components/GamePanel'
+import { Game, REASON_TEXT, VARIANTS, homeView, material, type Color, type EndReason, type Result } from '../engine'
 import { useGameSounds } from '../lib/useGameSounds'
 import { sfx } from '../lib/sound'
 
@@ -17,9 +17,11 @@ export default function LocalGame() {
   const [moves, setMoves] = useState<string[]>([])
   const [clocks, setClocks] = useState({ w: INITIAL, b: INITIAL })
   const [turnStart, setTurnStart] = useState<number | null>(null)
-  const [flip, setFlip] = useState<Color>('w')
+  // The player shown at the bottom. Their own pieces start nearest them.
+  const [bottom, setBottom] = useState<Color>('w')
   const [over, setOver] = useState<{ result: Result; reason: EndReason } | null>(null)
   const game = useMemo(() => new Game(v, moves), [v, moves])
+  const mat = useMemo(() => material(game), [game])
   useGameSounds(game)
 
   const end = over ?? game.end()
@@ -40,16 +42,17 @@ export default function LocalGame() {
 
   const bar = (c: Color) => (
     <PlayerBar name={c === 'w' ? 'White' : 'Black'} color={c} active={!end && game.turn === c}
-      clock={<Clock ms={clocks[c]} runningSince={running !== null && game.turn === c ? running : null} now={Date.now} onFlag={() => flag(c)} />} />
+      clock={<Clock ms={clocks[c]} runningSince={running !== null && game.turn === c ? running : null} now={Date.now} onFlag={() => flag(c)} />}
+      captures={<Captures pieces={mat.captured[c]} color={c} lead={mat.lead[c]} />} />
   )
 
   return (
     <Shell>
       <div className="stage">
         <div className="board-col">
-          {bar(flip === 'w' ? 'b' : 'w')}
-          <Board game={game} orientation={flip} canMove={end ? null : game.turn} onMove={onMove} />
-          {bar(flip)}
+          {bar(bottom === 'w' ? 'b' : 'w')}
+          <Board game={game} orientation={homeView(v, bottom)} canMove={end ? null : game.turn} onMove={onMove} />
+          {bar(bottom)}
         </div>
         <aside className="panel">
           <div className="panel-head">
@@ -58,7 +61,7 @@ export default function LocalGame() {
           {end && <ResultBanner result={end.result} reason={end.reason} />}
           <MoveList game={game} />
           <div className="row">
-            <button className="btn ghost-btn" onClick={() => setFlip(flip === 'w' ? 'b' : 'w')}>Flip board</button>
+            <button className="btn ghost-btn" onClick={() => setBottom(bottom === 'w' ? 'b' : 'w')}>Flip board</button>
             <button className="btn ghost-btn" disabled={!moves.length} onClick={() => { setMoves(moves.slice(0, -1)); setOver(null) }}>Take back</button>
             <button className="btn" onClick={reset}>New game</button>
           </div>

@@ -80,3 +80,32 @@ describe('upside down chess rules', () => {
     expect(g.end()?.reason).toBe('threefold')
   })
 })
+
+describe('material and orientation', () => {
+  it('counts captures and promotions', async () => {
+    const { material } = await import('./material')
+    // Regular chess: 1.e4 d5 2.exd5 Qxd5 — one pawn each, even.
+    let m = material(new Game(STANDARD, ['e2e4', 'd7d5', 'e4d5', 'd8d5']))
+    expect(m.captured).toEqual({ w: ['p'], b: ['p'] })
+    expect(m.lead).toEqual({ w: 0, b: 0 })
+    // 3.Nc3 Qxg2 — Black is up a pawn.
+    m = material(new Game(STANDARD, ['e2e4', 'd7d5', 'e4d5', 'd8d5', 'b1c3', 'd5g2']))
+    expect(m.lead).toEqual({ w: 0, b: 1 })
+  })
+  it('promotion swaps the pawn for the new piece', async () => {
+    const { material } = await import('./material')
+    // Synthetic position: White pawn about to promote.
+    const v = { ...STANDARD, startFen: '4k3/P7/8/8/8/8/8/4K3 w - - 0 1' }
+    const before = material(new Game(v, []))
+    const after = material(new Game(v, ['a7a8q']))
+    expect(before.lead.w).toBe(1)
+    expect(after.lead.w).toBe(9)
+  })
+  it('puts your own pieces at the bottom', async () => {
+    const { homeView } = await import('./material')
+    expect(homeView(STANDARD, 'w')).toBe('w')
+    expect(homeView(STANDARD, 'b')).toBe('b')
+    expect(homeView(UPSIDE_DOWN, 'w')).toBe('b')
+    expect(homeView(UPSIDE_DOWN, 'b')).toBe('w')
+  })
+})

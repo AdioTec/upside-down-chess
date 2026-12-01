@@ -110,7 +110,8 @@ hr.rule { border: 0; border-top: 1px solid var(--line); margin: 0; }
 .sq.hover::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 3px rgba(62, 242, 230, .9); pointer-events: none; }
 .dot { position: absolute; width: 28%; height: 28%; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 8px var(--cyan), 0 0 18px rgba(62, 242, 230, .7); opacity: .85; pointer-events: none; z-index: 3; }
 .ring { position: absolute; inset: 6%; border-radius: 50%; border: 3px solid var(--cyan); box-shadow: 0 0 10px var(--cyan), inset 0 0 10px rgba(62, 242, 230, .6); pointer-events: none; z-index: 3; }
-.pc { font-family: var(--f-piece); font-size: 78cqw; line-height: 1; position: relative; z-index: 2; pointer-events: none; transition: transform .12s; }
+/* The piece font has a deep descent, so with line-height 1 the glyphs sit about .14em high. `top` pulls them to the true center. */
+.pc { font-family: var(--f-piece); font-size: 78cqw; line-height: 1; position: relative; top: .14em; z-index: 2; pointer-events: none; transition: transform .12s; }
 .pc.w { color: var(--ivory); text-shadow: 0 1px 0 #b9a98c, 0 0 6px rgba(62, 242, 230, .9), 0 0 16px rgba(62, 242, 230, .55), 0 3px 6px rgba(0,0,0,.55); }
 .pc.b { color: var(--ink); -webkit-text-stroke: 1.2px var(--magenta); text-shadow: 0 0 6px rgba(255, 61, 184, .95), 0 0 16px rgba(255, 61, 184, .6), 0 3px 6px rgba(0,0,0,.6); }
 .sq.lift .pc { opacity: .25; }
@@ -126,6 +127,7 @@ hr.rule { border: 0; border-top: 1px solid var(--line); margin: 0; }
 .promo-row .pc { font-size: 70cqw; }
 
 .board-bar { width: min(100%, 640px); display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.board-bar .who { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto; flex-wrap: wrap; }
 .player-chip { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 999px; border: 1px solid var(--line); background: rgba(20, 18, 28, .7); min-width: 0; }
 .player-chip .swatch { width: 14px; height: 14px; border-radius: 50%; flex: none; }
 .player-chip .swatch.w { background: var(--ivory); box-shadow: 0 0 8px var(--cyan); }
@@ -135,3 +137,16 @@ hr.rule { border: 0; border-top: 1px solid var(--line); margin: 0; }
 .player-chip.turn.bside { border-color: var(--magenta); box-shadow: 0 0 0 1px rgba(255, 61, 184, .4), 0 0 16px rgba(255, 61, 184, .35); }
 .player-chip .to-move { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
 
+
+/* Captured pieces and material lead, shown beside each player's name. */
+.captures { display: flex; align-items: center; gap: 6px; min-height: 26px; flex-wrap: wrap; }
+.cap-group { display: inline-flex; }
+.cap { width: 24px; height: 28px; display: grid; place-items: center; container-type: size; }
+.cap + .cap { margin-left: -12px; }
+.cap .pc { font-size: 92cqw; }
+.cap .pc.w { text-shadow: 0 0 4px rgba(62, 242, 230, .8), 0 1px 2px rgba(0,0,0,.6); }
+.cap .pc.b { -webkit-text-stroke: .8px var(--magenta); text-shadow: 0 0 4px rgba(255, 61, 184, .85), 0 1px 2px rgba(0,0,0,.6); }
+.lead { font-family: var(--f-mono); font-weight: 600; font-size: 15px; margin-left: 2px; }
+.lead.w { color: var(--cyan); text-shadow: 0 0 8px rgba(62, 242, 230, .7); }
+.lead.b { color: var(--magenta); text-shadow: 0 0 8px rgba(255, 61, 184, .7); }
+@media (max-width: 480px) { .cap { width: 18px; height: 22px; } .cap + .cap { margin-left: -9px; } .lead { font-size: 14px; } }

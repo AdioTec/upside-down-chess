@@ -4,9 +4,9 @@ import Shell from '../components/Shell'
 import Board from '../components/Board'
 import Clock from '../components/Clock'
 import MoveList from '../components/MoveList'
-import { PlayerBar } from '../components/GamePanel'
+import { Captures, PlayerBar } from '../components/GamePanel'
 import { ResultBanner } from './LocalGame'
-import { Game, VARIANTS, type Color } from '../engine'
+import { Game, VARIANTS, homeView, material, type Color } from '../engine'
 import { claimTimeout, gameAction, joinGame, measureServerOffset, sendMove, useLiveGame, type GameAction } from '../lib/online'
 import { getGuest, setGuestName } from '../lib/identity'
 import { useGameSounds } from '../lib/useGameSounds'
@@ -39,6 +39,7 @@ export default function OnlineGame() {
     try { return new Game(variant, moves) } catch { return new Game(variant, row?.moves ?? []) }
   }, [variant, moves, row])
   useGameSounds(game)
+  const mat = useMemo(() => material(game), [game])
 
   // Sounds and tab title for game state changes.
   const prevStatus = useRef(row?.status)
@@ -80,7 +81,10 @@ export default function OnlineGame() {
   }
 
   const active = row.status === 'active'
-  const orientation: Color = (seat ?? 'w') === 'w' ? (flipped ? 'b' : 'w') : (flipped ? 'w' : 'b')
+  // Your own color sits at the bottom (spectators see White at the bottom). Flip swaps that.
+  const mine: Color = seat ?? 'w'
+  const bottom: Color = flipped ? (mine === 'w' ? 'b' : 'w') : mine
+  const orientation = homeView(variant, bottom)
   const turn = game.turn
   const clocksRun = active && !pending && row.moves.length >= 2 && row.turn_started_at
   const runningSince = clocksRun ? Date.parse(row.turn_started_at!) : null
@@ -107,10 +111,11 @@ export default function OnlineGame() {
       <PlayerBar name={nameOf(c) + (c === seat ? ' (you)' : '')} color={c} active={active && turn === c}
         status={<span className={`presence ${isOnline ? 'on' : ''}`} title={isOnline ? 'Online' : 'Offline'} />}
         clock={<Clock ms={c === 'w' ? row.white_ms : row.black_ms} runningSince={runningSince !== null && turn === c ? runningSince : null}
-          now={now} onFlag={onFlag} />} />
+          now={now} onFlag={onFlag} />}
+        captures={<Captures pieces={mat.captured[c]} color={c} lead={mat.lead[c]} />} />
     )
   }
-  const oppColor: Color = orientation === 'w' ? 'b' : 'w'
+  const topColor: Color = bottom === 'w' ? 'b' : 'w'
   const opp: Color | null = seat ? (seat === 'w' ? 'b' : 'w') : null
   const end = row.status === 'finished' && row.end_reason
     ? { result: row.result, reason: row.end_reason } : null
@@ -119,9 +124,9 @@ export default function OnlineGame() {
     <Shell>
       <div className="stage">
         <div className="board-col">
-          {bar(oppColor)}
+          {bar(topColor)}
           <Board game={game} orientation={orientation} canMove={active && seat && !pending ? seat : null} onMove={onMove} />
-          {bar(orientation)}
+          {bar(bottom)}
         </div>
         <aside className="panel">
           <div className="panel-head">
@@ -203,7 +208,7 @@ function WaitingRoom({ id, seat, game, onCancel }: { id: string; seat: Color; ga
     <Shell>
       <div className="stage">
         <div className="board-col">
-          <Board game={game} orientation={seat} canMove={null} onMove={() => {}} />
+          <Board game={game} orientation={homeView(game.variant, seat)} canMove={null} onMove={() => {}} />
         </div>
         <aside className="panel invite">
           <h2>Send this link to your friend</h2>
