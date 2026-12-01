@@ -159,14 +159,16 @@ header.top .row { gap: 10px; }
 .board-wrap { position: relative; width: min(100%, 640px); display: grid; justify-items: center; }
 .bar-wrap { position: relative; width: min(100%, 640px); display: grid; justify-items: center; }
 
-.confirm-bar { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; justify-content: center; gap: 12px;
-  padding: 6px 10px; background: rgba(11, 10, 16, .94); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.5); backdrop-filter: blur(4px); z-index: 30; animation: pop .14s ease-out; }
-.confirm-bar button { width: 64px; height: 48px; border-radius: 12px; font-size: 24px; font-weight: 700; border: 2px solid; line-height: 1; }
-.confirm-yes { background: rgba(71, 245, 154, .16); border-color: #47f59a !important; color: #47f59a; box-shadow: 0 0 16px rgba(71, 245, 154, .45); }
-.confirm-no { background: rgba(255, 84, 112, .16); border-color: var(--danger) !important; color: var(--danger); box-shadow: 0 0 16px rgba(255, 84, 112, .4); }
-.confirm-yes:hover { background: rgba(71, 245, 154, .3); }
-.confirm-no:hover { background: rgba(255, 84, 112, .3); }
-.confirm-move { font-family: var(--f-mono); font-size: 18px; font-weight: 600; min-width: 70px; text-align: center; }
+.confirm-bar { position: absolute; left: 0; right: 122px; top: 50%; transform: translateY(-50%); z-index: 30;
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; animation: pop .12s ease-out; }
+.confirm-bar button { height: 64px; border-radius: 14px; font-size: 40px; font-weight: 800; border: 2px solid; line-height: 1; touch-action: manipulation; }
+.confirm-yes { background: #12301f; border-color: #47f59a !important; color: #47f59a; box-shadow: 0 0 20px rgba(71, 245, 154, .5); }
+.confirm-no { background: #3a121b; border-color: var(--danger) !important; color: var(--danger); box-shadow: 0 0 20px rgba(255, 84, 112, .45); }
+.confirm-yes:hover { background: #1a4a2e; }
+.confirm-no:hover { background: #561a27; }
+.confirm-yes:active, .confirm-no:active { transform: scale(.97); }
+.confirm-move { font-family: var(--f-mono); font-size: 16px; font-weight: 600; padding: 6px 8px; border-radius: 8px; background: rgba(11, 10, 16, .94); border: 1px solid var(--line); }
+@media (max-width: 480px) { .confirm-bar { right: 112px; gap: 6px; } .confirm-bar button { height: 58px; font-size: 36px; } .confirm-move { font-size: 13px; padding: 4px 5px; } }
 @keyframes pop { from { opacity: 0; } }
 
 .gameover { position: absolute; inset: 0; display: grid; place-items: center; z-index: 40; pointer-events: none; overflow: hidden; border-radius: 12px; }
