@@ -1,5 +1,7 @@
 # Upside Down Chess
 
+**Play:** https://adiotec.github.io/upside-down-chess/
+
 The board is flipped: White's pieces start on rank 8 with pawns on rank 7, Black's on rank 1 with pawns on rank 2.
 Pawns still move forward, so every pawn starts one step from promotion. No double step, no en passant,
 castling along your own back rank. Regular chess is built in too.
