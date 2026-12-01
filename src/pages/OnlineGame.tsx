@@ -1,0 +1,246 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import Shell from '../components/Shell'
+import Board from '../components/Board'
+import Clock from '../components/Clock'
+import MoveList from '../components/MoveList'
+import { PlayerBar } from '../components/GamePanel'
+import { ResultBanner } from './LocalGame'
+import { Game, VARIANTS, type Color } from '../engine'
+import { claimTimeout, gameAction, joinGame, measureServerOffset, sendMove, useLiveGame, type GameAction } from '../lib/online'
+import { getGuest, setGuestName } from '../lib/identity'
+import { useGameSounds } from '../lib/useGameSounds'
+import { sfx } from '../lib/sound'
+
+export default function OnlineGame() {
+  const { id = '' } = useParams()
+  const nav = useNavigate()
+  const { row, setRow, error, loading, online, refresh } = useLiveGame(id)
+  const guest = useMemo(() => getGuest(), [])
+  const [offset, setOffset] = useState(0)
+  const [pending, setPending] = useState<string | null>(null)
+  const [flipped, setFlipped] = useState(false)
+  const [toast, setToast] = useState<string | null>(null)
+  const [confirmResign, setConfirmResign] = useState(false)
+
+  useEffect(() => { measureServerOffset().then(setOffset).catch(() => {}) }, [])
+  const now = () => Date.now() + offset
+
+  const seat: Color | null = row ? (row.white_id === guest.id ? 'w' : row.black_id === guest.id ? 'b' : null) : null
+  const variant = VARIANTS[row?.variant ?? 'upside-down'] ?? VARIANTS['upside-down']
+
+  // Drop the optimistic move once the server has it (or has moved past it).
+  const serverPly = row?.moves.length ?? 0
+  const pendingPly = useRef(0)
+  useEffect(() => { if (pending && serverPly > pendingPly.current) setPending(null) }, [serverPly, pending])
+
+  const moves = useMemo(() => (row ? (pending ? [...row.moves, pending] : row.moves) : []), [row, pending])
+  const game = useMemo(() => {
+    try { return new Game(variant, moves) } catch { return new Game(variant, row?.moves ?? []) }
+  }, [variant, moves, row])
+  useGameSounds(game)
+
+  // Sounds and tab title for game state changes.
+  const prevStatus = useRef(row?.status)
+  const prevDraw = useRef(row?.draw_offer)
+  useEffect(() => {
+    if (!row) return
+    if (prevStatus.current === 'waiting' && row.status === 'active') sfx.start()
+    if (prevStatus.current === 'active' && row.status === 'finished' && !game.end()) sfx.end()
+    if (row.draw_offer && row.draw_offer !== seat && prevDraw.current !== row.draw_offer) sfx.notify()
+    prevStatus.current = row.status; prevDraw.current = row.draw_offer
+  }, [row, seat, game])
+  useEffect(() => {
+    const yourMove = row?.status === 'active' && seat && game.turn === seat
+    document.title = yourMove ? '● Your move · Upside Down Chess' : 'Upside Down Chess'
+    return () => { document.title = 'Upside Down Chess' }
+  }, [row?.status, seat, game])
+
+  // Both players asked for a rematch: everyone moves to the new game.
+  useEffect(() => { if (row?.rematch_id && seat) nav(`/g/${row.rematch_id}`) }, [row?.rematch_id, seat, nav])
+  useEffect(() => { setConfirmResign(false); setFlipped(false) }, [id])
+
+  const flash = (m: string) => { setToast(m); setTimeout(() => setToast(null), 3500) }
+
+  if (loading) return <Shell><div className="panel center">Loading game…</div></Shell>
+  if (error || !row) return (
+    <Shell><div className="panel center"><h2>Hmm.</h2><p className="sub">{error ?? 'Game not found.'}</p><Link className="btn" to="/">Back home</Link></div></Shell>
+  )
+
+  if (row.status === 'waiting') {
+    return seat ? <WaitingRoom id={id} seat={seat} game={game} onCancel={() => act('abort')} />
+      : <JoinCard row={row} onJoin={async (name) => {
+          setGuestName(name)
+          try { setRow(await joinGame(id, name)) } catch (e) { flash((e as Error).message); void refresh() }
+        }} />
+  }
+
+  async function act(a: GameAction) {
+    try { setRow(await gameAction(id, a)) } catch (e) { flash((e as Error).message); void refresh() }
+  }
+
+  const active = row.status === 'active'
+  const orientation: Color = (seat ?? 'w') === 'w' ? (flipped ? 'b' : 'w') : (flipped ? 'w' : 'b')
+  const turn = game.turn
+  const clocksRun = active && !pending && row.moves.length >= 2 && row.turn_started_at
+  const runningSince = clocksRun ? Date.parse(row.turn_started_at!) : null
+
+  const onMove = (uci: string) => {
+    if (!active || !seat || pending) return
+    const ply = row.moves.length
+    const next = new Game(variant, [...row.moves, uci])
+    const end = next.end()
+    pendingPly.current = ply
+    setPending(uci)
+    sendMove(id, uci, ply, end ? { result: end.result, reason: end.reason } : null)
+      .then((r) => { setRow(r); if (r.moves.length === ply) setPending(null) })
+      .catch((e) => { setPending(null); flash((e as Error).message); void refresh() })
+  }
+
+  const onFlag = () => { setTimeout(() => { claimTimeout(id).then(setRow).catch(() => void refresh()) }, 250) }
+
+  const nameOf = (c: Color) => (c === 'w' ? row.white_name : row.black_name) || 'Guest'
+  const idOf = (c: Color) => (c === 'w' ? row.white_id : row.black_id)
+  const bar = (c: Color) => {
+    const isOnline = idOf(c) ? online.has(idOf(c)!) : false
+    return (
+      <PlayerBar name={nameOf(c) + (c === seat ? ' (you)' : '')} color={c} active={active && turn === c}
+        status={<span className={`presence ${isOnline ? 'on' : ''}`} title={isOnline ? 'Online' : 'Offline'} />}
+        clock={<Clock ms={c === 'w' ? row.white_ms : row.black_ms} runningSince={runningSince !== null && turn === c ? runningSince : null}
+          now={now} onFlag={onFlag} />} />
+    )
+  }
+  const oppColor: Color = orientation === 'w' ? 'b' : 'w'
+  const opp: Color | null = seat ? (seat === 'w' ? 'b' : 'w') : null
+  const end = row.status === 'finished' && row.end_reason
+    ? { result: row.result, reason: row.end_reason } : null
+
+  return (
+    <Shell>
+      <div className="stage">
+        <div className="board-col">
+          {bar(oppColor)}
+          <Board game={game} orientation={orientation} canMove={active && seat && !pending ? seat : null} onMove={onMove} />
+          {bar(orientation)}
+        </div>
+        <aside className="panel">
+          <div className="panel-head">
+            <h2>{variant.name}</h2>
+            <span className="tag">30 min{seat ? '' : ' · spectating'}</span>
+          </div>
+          {active && !seat && <p className="sub">You're watching this game live.</p>}
+          {active && seat && row.moves.length < 2 && (
+            <p className="sub">{turn === seat ? 'Your first move. Clocks start after both sides have moved.' : `Waiting for ${nameOf(turn)}'s first move…`}</p>
+          )}
+          {end && <ResultBanner result={end.result} reason={end.reason} you={seat} />}
+          {active && seat && row.draw_offer === opp && (
+            <div className="offer">
+              <span>{nameOf(opp!)} offers a draw</span>
+              <div className="row">
+                <button className="btn small" onClick={() => act('offer_draw')}>Accept</button>
+                <button className="btn ghost-btn small" onClick={() => act('decline_draw')}>Decline</button>
+              </div>
+            </div>
+          )}
+          <MoveList game={game} />
+          {active && seat && (
+            <div className="row">
+              {row.moves.length < 2 ? (
+                <button className="btn ghost-btn" onClick={() => act('abort')}>Abort</button>
+              ) : (
+                <>
+                  <button className="btn ghost-btn" disabled={row.draw_offer === seat} onClick={() => act('offer_draw')}>
+                    {row.draw_offer === seat ? 'Draw offered' : '½ Offer draw'}
+                  </button>
+                  {confirmResign ? (
+                    <>
+                      <button className="btn danger" onClick={() => { setConfirmResign(false); void act('resign') }}>Yes, resign</button>
+                      <button className="btn ghost-btn" onClick={() => setConfirmResign(false)}>Keep playing</button>
+                    </>
+                  ) : <button className="btn ghost-btn" onClick={() => setConfirmResign(true)}>⚑ Resign</button>}
+                </>
+              )}
+            </div>
+          )}
+          {!active && seat && row.white_id && row.black_id && (
+            <div className="row">
+              <button className="btn primary" disabled={row.rematch_offer === seat} onClick={() => act('rematch')}>
+                {row.rematch_offer === seat ? 'Rematch sent…' : row.rematch_offer === opp ? 'Accept rematch' : 'Rematch'}
+              </button>
+              <Link className="btn ghost-btn" to="/">New game</Link>
+            </div>
+          )}
+          <div className="row">
+            <button className="btn ghost-btn small" onClick={() => setFlipped(!flipped)}>Flip board</button>
+            <ShareButton label="Copy game link" />
+          </div>
+          {toast && <div className="toast">{toast}</div>}
+        </aside>
+      </div>
+    </Shell>
+  )
+}
+
+function ShareButton({ label }: { label: string }) {
+  const [done, setDone] = useState(false)
+  return (
+    <button className="btn ghost-btn small" onClick={async () => {
+      try { await navigator.clipboard.writeText(location.href); setDone(true); setTimeout(() => setDone(false), 2000) } catch { /* ignore */ }
+    }}>{done ? 'Copied!' : label}</button>
+  )
+}
+
+function WaitingRoom({ id, seat, game, onCancel }: { id: string; seat: Color; game: Game; onCancel: () => void }) {
+  const link = location.href
+  const [copied, setCopied] = useState(false)
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 2000) } catch { /* ignore */ }
+  }
+  const share = async () => {
+    try { await navigator.share({ title: 'Upside Down Chess', text: 'Play me in Upside Down Chess!', url: link }) } catch { /* cancelled */ }
+  }
+  return (
+    <Shell>
+      <div className="stage">
+        <div className="board-col">
+          <Board game={game} orientation={seat} canMove={null} onMove={() => {}} />
+        </div>
+        <aside className="panel invite">
+          <h2>Send this link to your friend</h2>
+          <p className="sub">The game starts the moment they open it. You play <b>{seat === 'w' ? 'White' : 'Black'}</b>.</p>
+          <div className="linkbox"><code>{link}</code></div>
+          <div className="row">
+            <button className="btn primary" onClick={copy}>{copied ? 'Copied!' : 'Copy link'}</button>
+            {'share' in navigator && <button className="btn" onClick={share}>Share…</button>}
+          </div>
+          <div className="waiting"><span className="pulse" /> Waiting for your opponent to join…</div>
+          <button className="btn ghost-btn small" onClick={onCancel}>Cancel game</button>
+          <p className="sub tiny">Game code: {id}</p>
+        </aside>
+      </div>
+    </Shell>
+  )
+}
+
+function JoinCard({ row, onJoin }: { row: { white_name: string | null; black_name: string | null; white_id: string | null; variant: string }; onJoin: (name: string) => Promise<void> }) {
+  const [name, setName] = useState(getGuest().name)
+  const [busy, setBusy] = useState(false)
+  const host = row.white_name || row.black_name || 'A friend'
+  const youPlay = row.white_id ? 'Black' : 'White'
+  return (
+    <Shell>
+      <div className="panel center join">
+        <p className="kicker">You've been challenged</p>
+        <h2>{host} wants to play {VARIANTS[row.variant]?.name ?? 'Upside Down'} Chess</h2>
+        <p className="sub">30 minutes each · You play <b>{youPlay}</b></p>
+        <label className="field">
+          <span>Your name</span>
+          <input value={name} maxLength={24} placeholder="Guest" onChange={(e) => setName(e.target.value)} autoFocus />
+        </label>
+        <button className="btn primary big" disabled={busy} onClick={async () => { setBusy(true); await onJoin(name.trim() || 'Guest'); setBusy(false) }}>
+          {busy ? 'Joining…' : 'Accept & play'}
+        </button>
+      </div>
+    </Shell>
+  )
+}

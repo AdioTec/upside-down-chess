@@ -1,0 +1,87 @@
+import { useMemo, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import Shell from '../components/Shell'
+import Board from '../components/Board'
+import Clock from '../components/Clock'
+import MoveList from '../components/MoveList'
+import { PlayerBar } from '../components/GamePanel'
+import { Game, REASON_TEXT, VARIANTS, type Color, type EndReason, type Result } from '../engine'
+import { useGameSounds } from '../lib/useGameSounds'
+import { sfx } from '../lib/sound'
+
+const INITIAL = 30 * 60 * 1000
+
+export default function LocalGame() {
+  const { variant = 'upside-down' } = useParams()
+  const v = VARIANTS[variant] ?? VARIANTS['upside-down']
+  const [moves, setMoves] = useState<string[]>([])
+  const [clocks, setClocks] = useState({ w: INITIAL, b: INITIAL })
+  const [turnStart, setTurnStart] = useState<number | null>(null)
+  const [flip, setFlip] = useState<Color>('w')
+  const [over, setOver] = useState<{ result: Result; reason: EndReason } | null>(null)
+  const game = useMemo(() => new Game(v, moves), [v, moves])
+  useGameSounds(game)
+
+  const end = over ?? game.end()
+  const running = !end && moves.length >= 2 ? turnStart : null
+
+  const onMove = (uci: string) => {
+    if (end) return
+    const now = Date.now()
+    if (moves.length >= 2 && turnStart !== null) {
+      const c = game.turn
+      setClocks((cl) => ({ ...cl, [c]: cl[c] - (now - turnStart) }))
+    }
+    setTurnStart(now)
+    setMoves([...moves, uci])
+  }
+  const flag = (c: Color) => { setOver({ result: c === 'w' ? '0-1' : '1-0', reason: 'timeout' }); sfx.end() }
+  const reset = () => { setMoves([]); setClocks({ w: INITIAL, b: INITIAL }); setTurnStart(null); setOver(null) }
+
+  const bar = (c: Color) => (
+    <PlayerBar name={c === 'w' ? 'White' : 'Black'} color={c} active={!end && game.turn === c}
+      clock={<Clock ms={clocks[c]} runningSince={running !== null && game.turn === c ? running : null} now={Date.now} onFlag={() => flag(c)} />} />
+  )
+
+  return (
+    <Shell>
+      <div className="stage">
+        <div className="board-col">
+          {bar(flip === 'w' ? 'b' : 'w')}
+          <Board game={game} orientation={flip} canMove={end ? null : game.turn} onMove={onMove} />
+          {bar(flip)}
+        </div>
+        <aside className="panel">
+          <div className="panel-head">
+            <h2>{v.name} · Pass & play</h2>
+          </div>
+          {end && <ResultBanner result={end.result} reason={end.reason} />}
+          <MoveList game={game} />
+          <div className="row">
+            <button className="btn ghost-btn" onClick={() => setFlip(flip === 'w' ? 'b' : 'w')}>Flip board</button>
+            <button className="btn ghost-btn" disabled={!moves.length} onClick={() => { setMoves(moves.slice(0, -1)); setOver(null) }}>Take back</button>
+            <button className="btn" onClick={reset}>New game</button>
+          </div>
+          <Link className="sub" to="/">← Back home</Link>
+        </aside>
+      </div>
+    </Shell>
+  )
+}
+
+export function ResultBanner({ result, reason, you }: { result: Result | null; reason: EndReason; you?: Color | null }) {
+  let title: string
+  if (reason === 'abort' || !result) title = 'Game aborted'
+  else if (result === '1/2-1/2') title = 'Draw'
+  else {
+    const winner: Color = result === '1-0' ? 'w' : 'b'
+    title = you ? (you === winner ? 'You win!' : 'You lost') : `${winner === 'w' ? 'White' : 'Black'} wins`
+  }
+  const tone = !result || reason === 'abort' || result === '1/2-1/2' ? 'draw' : you && ((result === '1-0') !== (you === 'w')) ? 'loss' : 'win'
+  return (
+    <div className={`result ${tone}`}>
+      <strong>{title}</strong>
+      {reason !== 'abort' && <span>{result} · {REASON_TEXT[reason]}</span>}
+    </div>
+  )
+}
